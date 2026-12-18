@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>3D ASCII Art</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      background: #050508;
+      color: #00f0ff;
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #ascii-container {
+      font-size: 11px;
+      line-height: 11px;
+      white-space: pre;
+      text-align: center;
+      letter-spacing: 1px;
+      cursor: grab;
+      text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
+    }
+    #ascii-container:active {
+      cursor: grabbing;
+    }
+    .hint {
+      position: fixed;
+      bottom: 24px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+    }
+    .controls {
+      position: fixed;
+      top: 20px;
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:active {
+      background: rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="controls">
+    <button onclick="changeColor('#00f0ff')">فیروزه‌ای</button>
+    <button onclick="changeColor('#a855f7')">بنفش</button>
+    <button onclick="changeColor('#22c55e')">سبز نئون</button>
+    <button onclick="changeColor('#ffffff')">سفید</button>
+  </div>
+
+  <pre id="ascii-container"></pre>
+  <div class="hint">با انگشت بکش و بچرخونش</div>
+
+  <script>
+    const container = document.getElementById('ascii-container');
+    const chars = ".,-~:;=!*#$@";
+    let A = 0.5;
+    let B = 0.3;
+    let autoRotate = true;
+
+    let isDragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    function changeColor(color) {
+      container.style.color = color;
+      container.style.textShadow = `0 0 8px ${color}66`;
+    }
+
+    // پشتیبانی از لمس و ماوس برای چرخاندن
+    function startDrag(x, y) {
+      isDragging = true;
+      autoRotate = false;
+      lastX = x;
+      lastY = y;
+    }
+
+    function moveDrag(x, y) {
+      if (!isDragging) return;
+      const dx = x - lastX;
+      const dy = y - lastY;
+      B += dx * 0.015;
+      A += dy * 0.015;
+      lastX = x;
+      lastY = y;
+    }
+
+    function endDrag() {
+      isDragging = false;
+      setTimeout(() => { if (!isDragging) autoRotate = true; }, 1200);
+    }
+
+    window.addEventListener('touchstart', e => startDrag(e.touches[0].clientX, e.touches[0].clientY));
+    window.addEventListener('touchmove', e => moveDrag(e.touches[0].clientX, e.touches[0].clientY));
+    window.addEventListener('touchend', endDrag);
+
+    window.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDrag);
+
+    function renderFrame() {
+      const width = 56;
+      const height = 28;
+      const b = new Array(width * height).fill(' ');
+      const z = new Array(width * height).fill(0);
+
+      const cosA = Math.cos(A), sinA = Math.sin(A);
+      const cosB = Math.cos(B), sinB = Math.sin(B);
+
+      for (let j = 0; j < 6.28; j += 0.07) {
+        const ct = Math.cos(j), st = Math.sin(j);
+        for (let i = 0; i < 6.28; i += 0.025) {
+          const sp = Math.sin(i), cp = Math.cos(i);
+          const h = ct + 2;
+          const D = 1 / (sp * h * sinA + st * cosA + 5);
+          const t = sp * h * cosA - st * sinA;
+
+          const x = Math.floor(width / 2 + 22 * D * (cp * h * cosB - t * sinB));
+          const y = Math.floor(height / 2 + 11 * D * (cp * h * sinB + t * cosB));
+          const o = x + width * y;
+          const N = Math.floor(8 * ((st * sinA - sp * ct * cosA) * cosB - sp * ct * sinA - st * cosA - cp * ct * sinB));
+
+          if (y >= 0 && y < height && x >= 0 && x < width && D > z[o]) {
+            z[o] = D;
+            b[o] = chars[N > 0 ? (N < chars.length ? N : chars.length - 1) : 0];
+          }
+        }
+      }
+
+      let output = '';
+      for (let k = 0; k < width * height; k++) {
+        output += (k % width === 0 && k !== 0 ? '\n' : '') + b[k];
+      }
+      container.textContent = output;
+
+      if (autoRotate) {
+        A += 0.035;
+        B += 0.02;
+      }
+
+      requestAnimationFrame(renderFrame);
+    }
+
+    renderFrame();
+  </script>
+</body>
+</html>
