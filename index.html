@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>3D ASCII Art</title>
+  <title>3D ASCII Turnaround</title>
   <style>
     * {
       margin: 0;
@@ -13,9 +13,9 @@
       -webkit-user-select: none;
     }
     body {
-      background: #050508;
-      color: #00f0ff;
-      font-family: 'Courier New', Courier, monospace;
+      background-color: #000;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -23,151 +23,172 @@
       height: 100vh;
       overflow: hidden;
       touch-action: none;
+      perspective: 1200px;
     }
-    #ascii-container {
-      font-size: 11px;
-      line-height: 11px;
-      white-space: pre;
-      text-align: center;
-      letter-spacing: 1px;
+    .viewer {
+      position: relative;
+      width: 90vw;
+      max-width: 420px;
+      height: 75vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       cursor: grab;
-      text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
     }
-    #ascii-container:active {
+    .viewer:active {
       cursor: grabbing;
     }
-    .hint {
-      position: fixed;
-      bottom: 24px;
-      font-family: system-ui, -apple-system, sans-serif;
-      font-size: 13px;
-      color: rgba(255, 255, 255, 0.45);
-      pointer-events: none;
+    .sprite-card {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.08s ease-out;
     }
+    .view-layer {
+      position: absolute;
+      inset: 0;
+      background-image: url('1797613059312.jpg');
+      background-size: 400% 100%;
+      background-repeat: no-repeat;
+      filter: contrast(1.15) brightness(1.05);
+      transition: opacity 0.12s linear;
+    }
+    .front  { background-position: 0% 50%; }
+    .left   { background-position: 33.33% 50%; }
+    .back   { background-position: 66.66% 50%; }
+    .right  { background-position: 100% 50%; }
+
     .controls {
       position: fixed;
-      top: 20px;
+      bottom: 24px;
       display: flex;
-      gap: 10px;
+      gap: 8px;
+      z-index: 20;
     }
     button {
       background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       color: #fff;
       padding: 8px 14px;
       border-radius: 20px;
-      font-family: system-ui, -apple-system, sans-serif;
       font-size: 12px;
       cursor: pointer;
     }
-    button:active {
-      background: rgba(255, 255, 255, 0.2);
+    button.active {
+      background: rgba(220, 38, 38, 0.45);
+      border-color: #ef4444;
+    }
+    .hint {
+      position: fixed;
+      top: 20px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.5);
+      pointer-events: none;
     }
   </style>
 </head>
 <body>
 
-  <div class="controls">
-    <button onclick="changeColor('#00f0ff')">فیروزه‌ای</button>
-    <button onclick="changeColor('#a855f7')">بنفش</button>
-    <button onclick="changeColor('#22c55e')">سبز نئون</button>
-    <button onclick="changeColor('#ffffff')">سفید</button>
+  <div class="hint">با انگشت بکش چپ و راست تا بچرخه</div>
+
+  <div class="viewer" id="viewer">
+    <div class="sprite-card" id="card">
+      <div class="view-layer front" id="v-front"></div>
+      <div class="view-layer left"  id="v-left"></div>
+      <div class="view-layer back"  id="v-back"></div>
+      <div class="view-layer right" id="v-right"></div>
+    </div>
   </div>
 
-  <pre id="ascii-container"></pre>
-  <div class="hint">با انگشت بکش و بچرخونش</div>
+  <div class="controls">
+    <button id="btn-auto" class="active" onclick="toggleAuto()">چرخش خودکار</button>
+    <button onclick="setAngle(0)">روبرو</button>
+    <button onclick="setAngle(90)">چپ</button>
+    <button onclick="setAngle(180)">پشت</button>
+    <button onclick="setAngle(270)">راست</button>
+  </div>
 
   <script>
-    const container = document.getElementById('ascii-container');
-    const chars = ".,-~:;=!*#$@";
-    let A = 0.5;
-    let B = 0.3;
+    const card = document.getElementById('card');
+    const layers = [
+      document.getElementById('v-front'),
+      document.getElementById('v-left'),
+      document.getElementById('v-back'),
+      document.getElementById('v-right')
+    ];
+    const btnAuto = document.getElementById('btn-auto');
+
+    let angle = 0;
     let autoRotate = true;
-
     let isDragging = false;
-    let lastX = 0;
-    let lastY = 0;
+    let startX = 0;
 
-    function changeColor(color) {
-      container.style.color = color;
-      container.style.textShadow = `0 0 8px ${color}66`;
+    function toggleAuto() {
+      autoRotate = !autoRotate;
+      btnAuto.classList.toggle('active', autoRotate);
     }
 
-    // پشتیبانی از لمس و ماوس برای چرخاندن
-    function startDrag(x, y) {
+    function setAngle(deg) {
+      autoRotate = false;
+      btnAuto.classList.remove('active');
+      angle = deg;
+      updateView();
+    }
+
+    function updateView() {
+      const a = ((angle % 360) + 360) % 360;
+      const idx = Math.floor(a / 90);
+      const nextIdx = (idx + 1) % 4;
+      const t = (a % 90) / 90;
+
+      layers.forEach((layer, i) => {
+        if (i === idx) layer.style.opacity = 1 - t;
+        else if (i === nextIdx) layer.style.opacity = t;
+        else layer.style.opacity = 0;
+      });
+
+      const tilt = Math.sin((a * Math.PI) / 180) * 10;
+      card.style.transform = `rotateY(${tilt}deg)`;
+    }
+
+    function onStart(x) {
       isDragging = true;
       autoRotate = false;
-      lastX = x;
-      lastY = y;
+      btnAuto.classList.remove('active');
+      startX = x;
     }
 
-    function moveDrag(x, y) {
+    function onMove(x) {
       if (!isDragging) return;
-      const dx = x - lastX;
-      const dy = y - lastY;
-      B += dx * 0.015;
-      A += dy * 0.015;
-      lastX = x;
-      lastY = y;
+      const dx = x - startX;
+      angle += dx * 0.6;
+      startX = x;
+      updateView();
     }
 
-    function endDrag() {
+    function onEnd() {
       isDragging = false;
-      setTimeout(() => { if (!isDragging) autoRotate = true; }, 1200);
     }
 
-    window.addEventListener('touchstart', e => startDrag(e.touches[0].clientX, e.touches[0].clientY));
-    window.addEventListener('touchmove', e => moveDrag(e.touches[0].clientX, e.touches[0].clientY));
-    window.addEventListener('touchend', endDrag);
+    window.addEventListener('touchstart', e => onStart(e.touches[0].clientX));
+    window.addEventListener('touchmove', e => onMove(e.touches[0].clientX));
+    window.addEventListener('touchend', onEnd);
 
-    window.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
-    window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
-    window.addEventListener('mouseup', endDrag);
+    window.addEventListener('mousedown', e => onStart(e.clientX));
+    window.addEventListener('mousemove', e => onMove(e.clientX));
+    window.addEventListener('mouseup', onEnd);
 
-    function renderFrame() {
-      const width = 56;
-      const height = 28;
-      const b = new Array(width * height).fill(' ');
-      const z = new Array(width * height).fill(0);
-
-      const cosA = Math.cos(A), sinA = Math.sin(A);
-      const cosB = Math.cos(B), sinB = Math.sin(B);
-
-      for (let j = 0; j < 6.28; j += 0.07) {
-        const ct = Math.cos(j), st = Math.sin(j);
-        for (let i = 0; i < 6.28; i += 0.025) {
-          const sp = Math.sin(i), cp = Math.cos(i);
-          const h = ct + 2;
-          const D = 1 / (sp * h * sinA + st * cosA + 5);
-          const t = sp * h * cosA - st * sinA;
-
-          const x = Math.floor(width / 2 + 22 * D * (cp * h * cosB - t * sinB));
-          const y = Math.floor(height / 2 + 11 * D * (cp * h * sinB + t * cosB));
-          const o = x + width * y;
-          const N = Math.floor(8 * ((st * sinA - sp * ct * cosA) * cosB - sp * ct * sinA - st * cosA - cp * ct * sinB));
-
-          if (y >= 0 && y < height && x >= 0 && x < width && D > z[o]) {
-            z[o] = D;
-            b[o] = chars[N > 0 ? (N < chars.length ? N : chars.length - 1) : 0];
-          }
-        }
+    function loop() {
+      if (autoRotate && !isDragging) {
+        angle += 0.45;
+        updateView();
       }
-
-      let output = '';
-      for (let k = 0; k < width * height; k++) {
-        output += (k % width === 0 && k !== 0 ? '\n' : '') + b[k];
-      }
-      container.textContent = output;
-
-      if (autoRotate) {
-        A += 0.035;
-        B += 0.02;
-      }
-
-      requestAnimationFrame(renderFrame);
+      requestAnimationFrame(loop);
     }
 
-    renderFrame();
+    updateView();
+    loop();
   </script>
 </body>
 </html>
