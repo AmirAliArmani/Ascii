@@ -1,1 +1,378 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>3D ASCII Bouquet</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      background: #000;
+      color: #e5e5e5;
+      font-family: 'Courier New', Courier, monospace;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+    .code-overlay {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 22vh;
+      padding: 10px 14px;
+      font-size: 9px;
+      line-height: 1.35;
+      color: rgba(180, 220, 200, 0.35);
+      background: linear-gradient(to top, rgba(0,0,0,0.92), transparent);
+      overflow: hidden;
+      pointer-events: none;
+      direction: ltr;
+      text-align: left;
+      white-space: pre;
+    }
+    .ui {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+    button {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 18px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    button:active {
+      background: rgba(255, 105, 180, 0.35);
+    }
+    .hint {
+      position: fixed;
+      top: 18px;
+      left: 14px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hint">با انگشت بچرخون</div>
+  <div class="ui">
+    <button onclick="replay()">بازسازی</button>
+    <button onclick="copyLink(this)">کپی لینک اختصاصی</button>
+  </div>
+
+  <canvas id="c"></canvas>
+  <div class="code-overlay" id="codeLog"></div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const codeLog = document.getElementById('codeLog');
+
+    let W, H;
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const CHARS = ".,:;+*#%@";
+    const points = [];
+
+    function addPoint(x, y, z, r, g, b, size = 1) {
+      points.push({ x, y, z, r, g, b, size, order: Math.random() });
+    }
+
+    // 1. کاغذ پیچ دور دسته‌گل (مخروط پایین)
+    for (let i = 0; i < 1900; i++) {
+      const t = Math.random(); // 0 پایین تا 1 بالا
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 0.25 + t * 1.15 + Math.sin(angle * 5) * 0.08 * t;
+      const x = Math.cos(angle) * radius;
+      const y = 0.2 + (1 - t) * 2.1;
+      const z = Math.sin(angle) * radius * 0.85;
+      const fold = 0.7 + 0.3 * Math.sin(angle * 6 + t * 2);
+      addPoint(x, y, z, 215 * fold, 150 * fold, 165 * fold);
+    }
+
+    // 2. روبان وسط دسته‌گل
+    for (let i = 0; i < 380; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const y = 1.45 + (Math.random() - 0.5) * 0.16;
+      const r = 0.55 + Math.random() * 0.08;
+      addPoint(Math.cos(angle) * r, y, Math.sin(angle) * r * 0.85, 245, 225, 232);
+    }
+    // پاپیون
+    for (let side of [-1, 1]) {
+      for (let i = 0; i < 160; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rx = 0.22 * Math.cos(a);
+        const ry = 0.12 * Math.sin(a);
+        addPoint(side * (0.28 + Math.abs(rx)), 1.48 + ry, 0.62, 245, 230, 235);
+      }
+    }
+
+    // 3. برگ‌های سبز دور گل‌ها
+    for (let i = 0; i < 700; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.65 + Math.random() * 0.9;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r * 0.8;
+      const y = 0.05 + Math.random() * 0.45 - r * 0.15;
+      addPoint(x, y, z, 55 + Math.random() * 35, 115 + Math.random() * 45, 65 + Math.random() * 25);
+    }
+
+    // تابع ساخت یک گل رز مارپیچی
+    function buildRose(cx, cy, cz, scale, rBase, gBase, bBase) {
+      for (let i = 0; i < 340; i++) {
+        const t = i / 340;
+        const angle = i * 2.39996;
+        const r = Math.sqrt(t) * scale;
+        const cup = -0.35 * (1 - t) * scale;
+        const x = cx + Math.cos(angle) * r;
+        const z = cz + Math.sin(angle) * r;
+        const y = cy + cup - Math.sin(angle * 3) * 0.04 * scale;
+        const shade = 0.65 + 0.45 * t;
+        addPoint(x, y, z, rBase * shade, gBase * shade, bBase * shade);
+      }
+    }
+
+    // تابع ساخت گل لیلیوم (ستاره‌ای با پرچم و خال‌های تیره)
+    function buildLily(cx, cy, cz, scale) {
+      const petals = 6;
+      for (let p = 0; p < petals; p++) {
+        const pa = (p / petals) * Math.PI * 2;
+        for (let i = 0; i < 95; i++) {
+          const u = Math.random(); // طول گلبرگ
+          const v = (Math.random() - 0.5) * 2; // عرض گلبرگ
+          const width = Math.sin(u * Math.PI) * 0.34 * scale;
+          const dist = u * scale * 1.15;
+          const curl = -Math.sin(u * Math.PI) * 0.25 * scale + u * u * 0.15 * scale;
+          const lx = Math.cos(pa) * dist - Math.sin(pa) * (v * width);
+          const lz = Math.sin(pa) * dist + Math.cos(pa) * (v * width);
+          const ly = curl;
+
+          // مرکز سفید-زرد، بدنه صورتی پررنگ، نوک سفید
+          let R = 245, G = 95, B = 155;
+          if (u < 0.25) { R = 235; G = 240; B = 195; }
+          else if (u > 0.78 || Math.abs(v) > 0.72) { R = 255; G = 215; B = 235; }
+          else if (Math.random() < 0.12 && u < 0.65) { R = 160; G = 25; B = 75; } // خال‌ها
+          addPoint(cx + lx, cy + ly, cz + lz, R, G, B);
+        }
+      }
+    }
+
+    // چیدمان گل‌ها روی گنبد دسته‌گل
+    buildLily(0, -0.35, 0.35, 0.58);
+    buildLily(-0.68, -0.15, 0.1, 0.48);
+    buildLily(0.72, -0.22, 0.18, 0.5);
+    buildLily(-0.25, -0.78, -0.25, 0.45);
+    buildLily(0.45, -0.68, -0.22, 0.42);
+
+    buildRose(-0.35, -0.05, 0.55, 0.34, 215, 115, 130);
+    buildRose(0.42, -0.05, 0.52, 0.32, 235, 150, 165);
+    buildRose(0.05, -0.65, 0.12, 0.34, 210, 95, 125);
+    buildRose(-0.78, -0.52, -0.18, 0.3, 225, 130, 150);
+    buildRose(0.78, -0.5, -0.15, 0.3, 200, 90, 120);
+    buildRose(-0.45, -0.42, -0.45, 0.32, 235, 160, 175);
+    buildRose(0.32, -0.45, -0.48, 0.32, 220, 120, 145);
+
+    // 4. پروانه آبی متحرک
+    const butterflyPts = [];
+    for (let side of [-1, 1]) {
+      for (let i = 0; i < 140; i++) {
+        const u = Math.random();
+        const a = (Math.random() - 0.3) * 2.4;
+        const r = Math.sqrt(u) * 0.38;
+        const bx = side * Math.abs(Math.cos(a) * r);
+        const by = Math.sin(a) * r * 0.85;
+        const edge = u > 0.78;
+        butterflyPts.push({
+          side, bx, by,
+          r: edge ? 20 : 40 + u * 60,
+          g: edge ? 30 : 140 + u * 80,
+          b: edge ? 50 : 255
+        });
+      }
+    }
+
+    // انیمیشن متن کد در پایین صفحه (مثل ویدیو)
+    const fakeCode = [
+      "def build_rose(points, axis, light, dark, spin, spacing):",
+      "    frame = flower_frame(axis, spin)",
+      "    origin = DOME_CENTER + axis * 1.00",
+      "    for k in range(petals):",
+      "        reach = ROSE_SIZE * (0.95 + 0.22 * q)",
+      "        radius = 0.055 + 0.11 * q * reach * s * edge",
+      "        color = mix(dark, light, clip(tone, 0, 1))",
+      "        points.add(pos, normal, color)",
+      "def build_lily(points, center, scale):",
+      "    n = np.linspace(0, 1, int(6.4 / spacing))",
+      "    color = mix((255, 226, 232), (245, 95, 155), s)",
+      "def render_ascii_butterfly(time, flap):",
+      "    wing_z = np.sin(flap) * abs(bx) * 0.9"
+    ];
+    let codeTick = 0;
+
+    let angleY = 0.3;
+    let angleX = 0.22;
+    let buildProgress = 0;
+    let isDragging = false;
+    let lastX = 0, lastY = 0;
+    let time = 0;
+
+    function replay() {
+      buildProgress = 0;
+      angleY = 0.3;
+    }
+
+    function copyLink(btn) {
+      navigator.clipboard.writeText(window.location.href).then(() => {
+        const old = btn.textContent;
+        btn.textContent = "کپی شد!";
+        setTimeout(() => btn.textContent = old, 1500);
+      });
+    }
+
+    window.addEventListener('touchstart', e => {
+      isDragging = true;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+    });
+    window.addEventListener('touchmove', e => {
+      if (!isDragging) return;
+      angleY += (e.touches[0].clientX - lastX) * 0.01;
+      angleX += (e.touches[0].clientY - lastY) * 0.008;
+      angleX = Math.max(-0.6, Math.min(0.8, angleX));
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+    });
+    window.addEventListener('touchend', () => isDragging = false);
+
+    window.addEventListener('mousedown', e => {
+      isDragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('mousemove', e => {
+      if (!isDragging) return;
+      angleY += (e.clientX - lastX) * 0.01;
+      angleX += (e.clientY - lastY) * 0.008;
+      angleX = Math.max(-0.6, Math.min(0.8, angleX));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => isDragging = false);
+
+    function render() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+
+      time += 0.03;
+      if (buildProgress < 1) buildProgress += 0.009;
+      if (!isDragging) angleY += 0.008;
+
+      const cosY = Math.cos(angleY), sinY = Math.sin(angleY);
+      const cosX = Math.cos(angleX), sinX = Math.sin(angleX);
+      const scale = Math.min(W, H) * 0.29;
+      const cx = W / 2;
+      const cy = H * 0.42;
+
+      const projected = [];
+
+      // دسته‌گل
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        if (p.order > buildProgress) continue;
+
+        let x = p.x * cosY - p.z * sinY;
+        let z = p.x * sinY + p.z * cosY;
+        let y = p.y * cosX - z * sinX;
+        z = p.y * sinX + z * cosX;
+
+        const ooz = 1 / (z + 4.8);
+        const sx = cx + x * scale * ooz * 3.8;
+        const sy = cy + y * scale * ooz * 3.8;
+        projected.push({ sx, sy, z, r: p.r, g: p.g, b: p.b, ch: CHARS[i % CHARS.length] });
+      }
+
+      // پروانه آبی پرنده دور گل‌ها
+      const bAngle = time * 0.8;
+      const bpx = Math.cos(bAngle) * 1.15;
+      const bpz = Math.sin(bAngle) * 0.95;
+      const bpy = -0.85 + Math.sin(time * 2.1) * 0.22;
+      const flap = Math.sin(time * 10) * 0.75;
+
+      for (let i = 0; i < butterflyPts.length; i++) {
+        const bp = butterflyPts[i];
+        const wx = bp.bx * Math.cos(flap);
+        const wz = Math.abs(bp.bx) * Math.sin(flap) * bp.side;
+        const wy = bp.by;
+
+        let x = (bpx + wx) * cosY - (bpz + wz) * sinY;
+        let z = (bpx + wx) * sinY + (bpz + wz) * cosY;
+        let y = (bpy + wy) * cosX - z * sinX;
+        z = (bpy + wy) * sinX + z * cosX;
+
+        const ooz = 1 / (z + 4.8);
+        const sx = cx + x * scale * ooz * 3.8;
+        const sy = cy + y * scale * ooz * 3.8;
+        projected.push({ sx, sy, z, r: bp.r, g: bp.g, b: bp.b, ch: CHARS[(i + 3) % CHARS.length] });
+      }
+
+      // مرتب‌سازی عمق (دورترها اول کشیده شوند)
+      projected.sort((a, b) => b.z - a.z);
+
+      ctx.font = "bold 9px monospace";
+      for (let i = 0; i < projected.length; i++) {
+        const pt = projected[i];
+        ctx.fillStyle = `rgb(${pt.r|0},${pt.g|0},${pt.b|0})`;
+        ctx.fillText(pt.ch, pt.sx, pt.sy);
+      }
+
+      // به‌روزرسانی کد پایین صفحه
+      if (++codeTick % 12 === 0) {
+        const start = Math.floor(codeTick / 12) % fakeCode.length;
+        let out = "";
+        for (let k = 0; k < 8; k++) {
+          const lineNo = (310 + start + k);
+          out += `${lineNo}  ${fakeCode[(start + k) % fakeCode.length]}\n`;
+        }
+        codeLog.textContent = out;
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    render();
+  </script>
+</body>
+</html>
 
