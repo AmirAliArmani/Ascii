@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Heart of Languages</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{height:100%;margin:0;background:#000;overflow:hidden}canvas{display:block;width:100%;height:100%}</style></head><body><canvas id="c"></canvas><script>const cv=document.getElementById("c");
+const P = [
+"I love you","Je t’aime","Te amo","Ich liebe dich","Ti amo","Te quiero","Eu te amo","Jag älskar dig","Jeg elsker deg","Ég elska þig",
+"Я тебя люблю","Я цябе кахаю","Я тебе кохаю","Ljubim te","Volim te","Miluji tě","Kocham cię","Ľúbim ťa","Szeretlek","Te iubesc",
+"Σ’ αγαπώ","Seni seviyorum","Minä rakastan sinua","Mina rakastan sinua","Armastan sind","Mīlu tevi","Myliu tave","Te dua","Të dua","Ti amo",
+"愛してる","我爱你","사랑해","Anh yêu em","Mahal kita","Aku cinta kamu","Saya cintakan awak","Miluji tě","Ngiyakuthanda","Nakupenda",
+"أحبك","دوستت دارم","मैं तुमसे प्यार करता हूँ","আমি তোমাকে ভালোবাসি","நான் உன்னை காதலிக்கிறேன்","నేను నిన్ను ప్రేమిస్తున్నాను","ಞಾನ್ ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ","मी तुझ्यावर प्रेम करतो",
+"אני אוהב אותך","მიყვარხარ","Ես սիրում եմ քեզ","Men seni sevaman","Мен сені жақсы көремін","Би чамд хайртай","Seni seviyorum","Maite zaitut",
+"Mo nífẹ rẹ","Hụrụ m gị n’anya","Mina rakastan sinua","Dw i’n dy garu di","Ma armastan sind","Jag älskar dig","Tá grá agam duit","Ek is lief vir jou",
+"Quérote","Ljubim te","Waan ku jecelahay","T’estimo","Es mīlu tevi","Aloha au iā ʻoe","Mahal kita","Te amo","Ngiyakuthanda","ฉันรักเธอ"
+];
+const ctx = cv.getContext('2d');
+let W, H, items = [], DPR = 1;
+const T_SWEEP = 6, T_HOLD = 5, T_FADE = 2, T_GAP = 1, T_TOTAL = T_SWEEP + T_HOLD + T_FADE + T_GAP;
+function inside(x, y) { const a = x*x + y*y - 1; return a*a*a - x*x*y*y*y <= 0; }
+function layout() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  items = [];
+  const unit = Math.min(W / 2.7, H / 2.9);
+  const cx = W / 2, cy = H / 2 + unit * 0.05;
+  const rowH = Math.max(12, Math.min(unit * 0.088, 26));
+  const base = rowH * 0.78;
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  ctx.textBaseline = 'middle';
+  for (let py = cy - unit * 1.3; py < cy + unit * 1.3; py += rowH) {
+    const y = (cy - py) / unit;
+    const ints = []; let start = null;
+    for (let px = cx - unit * 1.4; px <= cx + unit * 1.4; px += 2) {
+      const ins = inside((px - cx) / unit, y);
+      if (ins && start === null) start = px;
+      if (!ins && start !== null) { ints.push([start, px]); start = null; }
+    }
+    for (const [x0, x1] of ints) {
+      const w = (x1 - x0) - rowH * 0.6;
+      if (w < rowH * 2.5) continue;
+      let row = [], sum = 0, guard = 0;
+      while (guard++ < 40) {
+        const txt = P[Math.floor(rnd() * P.length)];
+        const fs = base * (0.8 + rnd() * 0.4);
+        ctx.font = '700 ' + fs + 'px system-ui, "Segoe UI", sans-serif';
+        const tw = ctx.measureText(txt).width;
+        if (sum + tw + row.length * rowH * 0.3 > w) { if (row.length) break; else continue; }
+        row.push({ txt, fs, tw }); sum += tw;
+      }
+      if (!row.length) continue;
+      const gap = row.length > 1 ? Math.min(rowH * 0.7, (w - sum) / (row.length - 1)) : 0;
+      const total = sum + gap * (row.length - 1);
+      let x = (x0 + x1) / 2 - total / 2;
+      for (const r of row) {
+        const mx = x + r.tw / 2, my = py + rowH / 2;
+        let ang = Math.atan2(mx - cx, -(my - cy));
+        if (ang < 0) ang += Math.PI * 2;
+        ang = (ang + Math.PI * 2 - 0.5) % (Math.PI * 2);
+        items.push({ txt: r.txt, fs: r.fs, x, y: my, tw: r.tw,
+          t: (ang / (Math.PI * 2)) * (T_SWEEP - 0.8) + rnd() * 0.8,
+          flash: rnd() * 40, shade: 0.8 + rnd() * 0.2 });
+        x += r.tw + gap;
+      }
+    }
+  }
+}
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const t = (ms / 1000) % T_TOTAL;
+  ctx.clearRect(0, 0, W, H);
+  ctx.textBaseline = 'middle';
+  let global = 1;
+  if (t > T_SWEEP + T_HOLD) global = Math.max(0, 1 - (t - T_SWEEP - T_HOLD) / T_FADE);
+  const now = ms / 1000;
+  for (const it of items) {
+    const a = Math.min(1, Math.max(0, (t - it.t) / 0.5));
+    if (a <= 0) continue;
+    const alpha = a * global;
+    if (alpha <= 0.01) continue;
+    const pulse = (Math.sin(now * 2 + it.flash) + 1) / 2;
+    const hot = (Math.sin(now * 1.3 + it.flash * 7) > 0.985);
+    ctx.font = '700 ' + it.fs * (0.9 + 0.1 * a) + 'px system-ui, "Segoe UI", sans-serif';
+    ctx.globalAlpha = alpha;
+    if (hot) { ctx.fillStyle = '#e8e0ff'; ctx.shadowColor = '#b9a8ff'; ctx.shadowBlur = 10; }
+    else {
+      const l = 50 + pulse * 8;
+      ctx.fillStyle = 'hsl(3,92%,' + l * it.shade + '%)';
+      ctx.shadowColor = 'rgba(255,40,30,.55)'; ctx.shadowBlur = 5;
+    }
+    ctx.fillText(it.txt, it.x, it.y);
+  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+}
+
+window.addEventListener("resize",layout);layout();requestAnimationFrame(frame);</script></body></html>
